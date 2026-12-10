@@ -40,6 +40,8 @@ with the previous observed rating as the baseline.
 
 ## Five-target comparison
 
+![Expected-star error by target and feature set](experiment_figures/five_target_comparison.png)
+
 The original temporal split used 350 training rows through January 2026, 70
 validation rows in April 2026, and 140 test rows in July and October 2026,
 before excluding missing labels for each target.
@@ -81,6 +83,8 @@ RBSM. The strongest case for a separate supplementary score is Quality.
 
 ## Weight stability
 
+![Weight rank stability and target weight matrix](experiment_figures/weight_stability.png)
+
 The stability analysis held each target's selected constraints and
 regularisation fixed and refit on four expanding training windows ending
 from April 2025 through January 2026.
@@ -102,6 +106,8 @@ sensitive the weights are to adding quarters.
 [Ranks by target](results/F0_temporal_mean/indicator_rank_stability.csv)
 
 ## Approximate 70/15/15 split
+
+![Matched test errors for the original and larger training splits](experiment_figures/split_comparison.png)
 
 Eight available quarterly snapshots made **75/12.5/12.5** the closest
 whole-quarter chronological split. It used 420 training rows through April
@@ -126,6 +132,8 @@ same reporting dates.
 
 ## Overfitting check
 
+![Training, validation and test error](experiment_figures/overfitting.png)
+
 | Target | Training expected MAE | Validation expected MAE | Test expected MAE |
 |---|---:|---:|---:|
 | Overall Rating | 0.216 | 0.200 | 0.206 |
@@ -144,6 +152,10 @@ rating changes, using the previous rating as a baseline, would test whether
 the indicators improve downgrade detection.
 
 ## Binary logistic regression
+
+![Binary logistic average precision](experiment_figures/binary_logistic_auprc.png)
+
+![Binary logistic top-ten recall](experiment_figures/binary_logistic_recall_at_k.png)
 
 The logistic models classified 1–2 stars as low and 3–5 stars as high, using
 the same 18 indicators and labelled split rows as the ordinal comparison.
@@ -178,6 +190,10 @@ python -m evaluation.binary_logistic --run-dir results/split_70_15_15/F0_tempora
 
 ## Binary XGBoost
 
+![Binary XGBoost average precision](experiment_figures/binary_xgboost_auprc.png)
+
+![Binary XGBoost top-ten recall](experiment_figures/binary_xgboost_recall_at_k.png)
+
 XGBoost used the same 18 indicators, binary labels, and temporal splits as
 logistic regression. Validation AUPRC selected tree depth, number of trees,
 and low-star class weighting, with Brier score as a tiebreaker. Overall Rating
@@ -209,6 +225,10 @@ python -m evaluation.binary_xgboost --run-dir results/split_70_15_15/F0_temporal
 [Larger training split comparison](results/split_70_15_15/F0_temporal_mean/binary_xgboost/model_comparison.csv)
 
 ## Class imbalance interventions
+
+![18-indicator class imbalance interventions](experiment_figures/class_imbalance_f0.png)
+
+![20-indicator class imbalance interventions](experiment_figures/class_imbalance_f1.png)
 
 The ordinal, logistic, and XGBoost models were evaluated with the five variants
 below on both saved temporal splits. The experimental cost counted a missed
@@ -267,6 +287,8 @@ python -m evaluation.class_imbalance --run-dir results/split_70_15_15/F0_tempora
 [Larger training split metrics](results/split_70_15_15/F0_temporal_mean/class_imbalance/test_metrics.csv)
 
 ## Four ordered Star Rating bands
+
+![Balanced accuracy for four rating bands](experiment_figures/star_bands.png)
 
 The ordinal model was refit on four bands: **1–2**, **3**, **4**, and **5**
 stars. The comparison used the original ordinal model with its one-star and
@@ -338,6 +360,8 @@ python -m evaluation.star_bands --run-dir results/split_70_15_15/F0_temporal_mea
 
 ## Three ordered Star Rating bands
 
+![Balanced accuracy for three rating bands](experiment_figures/star_bands_1_3.png)
+
 This experiment pooled **1–3 stars** and kept **4** and **5** as separate
 bands. It used the same saved temporal splits, features and model selection
 procedure as the four-band experiment. The comparison groups probabilities
@@ -380,6 +404,8 @@ python -m evaluation.star_bands --run-dir results/split_70_15_15/F0_temporal_mea
 
 ## April 2026 downgrade forecast
 
+![April downgrade average precision and top-ten hits](experiment_figures/downgrade_forecast.png)
+
 A downgrade is a drop of at least one star from the previous quarterly
 snapshot. The test compares January and April 2026 ratings for each facility.
 It uses the previous rating and the existing 18 RBSM indicators averaged
@@ -421,6 +447,8 @@ python -m evaluation.downgrade_forecast
 [Transition counts](results/april_2026_downgrades/transition_counts.csv)
 
 ## Competition weighting evaluation
+
+![April weighting, unseen facility and weight-loss comparisons](experiment_figures/competition_weights.png)
 
 The proposed submission uses **L2-regularised constrained ordinal regression**
 with the original 1–5 Star Ratings and the 18 F0 risk indicators. A separate
@@ -525,6 +553,8 @@ python -m evaluation.competition_weights
 
 ### Capped and uncapped Overall Rating weights
 
+![Top Overall Rating weights by feature set and cap](backtest_figures/top_indicator_weights.png)
+
 These are the weights from the April temporal evaluation. C0 allows
 one indicator to receive up to 100%. C1 caps each indicator at 25%.
 The fitted weights sum to 100% before rounding. A dash marks a weight-loss
@@ -588,6 +618,8 @@ for the same reason. The April comparisons cover one observed outcome wave.
 [Fitted models and imputers](results/f1/competition_weights/fixed_ordinal_models.joblib)
 
 ### Experiment outputs
+
+![Alternative feature aggregations across saved runs](experiment_figures/aggregation.png)
 
 | Experiments | Outputs |
 |---|---|
@@ -682,6 +714,8 @@ python -m evaluation.overall_backtest
 
 ### Backtest figures
 
+![Four-quarter backtest summary](backtest_figures/backtest_summary.png)
+
 The figures extend the observed-quarter comparison to equal-domain weights,
 the C0–C3 constraints, a 30% cap (C4), and a review list that uses the C4
 score to break ties on the previous rating. The four-quarter figures use
@@ -702,4 +736,12 @@ rerun of the repository backtest.
 
 ```powershell
 python -m evaluation.backtest_figures
+```
+
+### Regenerate the experiment charts
+
+After running the experiments linked above, regenerate the figures from the saved outputs.
+
+```bash
+python -m evaluation.results_figures
 ```

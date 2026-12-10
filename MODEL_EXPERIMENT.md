@@ -49,6 +49,10 @@ overall score. This report records the comparisons before model freeze.
 
 ## Main experiments
 
+![April weighting comparisons and target-specific indicator weights](experiment_figures/april_weighting.png)
+
+![April stability across time windows and facility groups](experiment_figures/april_stability.png)
+
 ### E1, E2 and E6 · Weighting comparisons
 
 Each metric cell reports **MAE / QWK / AUPRC / Recall@10**. Expected-star
@@ -131,6 +135,8 @@ its .085 median rank correlation across the facility refits.
 
 ## Ablations
 
+![April domain, previous rating and trend ablations](experiment_figures/april_ablations.png)
+
 ### A1–A3 · Clinical and other domains
 
 Cells show the change from the full C0 fit in **MAE / QWK / AUPRC /
@@ -188,6 +194,8 @@ shifted from .196 to .197, while trends absorbed 38.7% of the Overall
 weight. That trade-off favours the simpler mean-only Overall score.
 
 ## Robustness
+
+![April lag, target definition, imputation and facility sensitivity experiments](experiment_figures/april_robustness.png)
 
 ### R1 · One-, two- and three-month lags
 

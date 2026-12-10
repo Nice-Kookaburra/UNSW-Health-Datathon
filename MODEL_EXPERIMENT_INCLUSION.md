@@ -52,6 +52,8 @@ against a new rating snapshot.
 
 ## October comparison with the same tuning dates
 
+![October comparisons for matched and separately tuned training histories](experiment_figures/copied_training_comparisons.png)
+
 Both arms use the same rolling validation snapshots (July 2025, October
 2025, January 2026 and April 2026), selected L2 strengths, October test
 rows and facility assignments. The observed-training arm refits through
@@ -106,6 +108,10 @@ stars for every Overall Rating home, correctly classifying 60 of 69.
 
 ## Main experiments
 
+![October weighting comparisons and target-specific indicator weights](experiment_figures/october_weighting.png)
+
+![October stability across time windows and facility groups](experiment_figures/october_stability.png)
+
 ### E1, E2 and E6 · Weighting comparisons
 
 Each cell reports **MAE / QWK / AUPRC / Recall@10**. A dash is an
@@ -157,6 +163,8 @@ to .782.
 
 ## Ablations
 
+![October domain, previous rating and trend ablations](experiment_figures/october_ablations.png)
+
 ### A1–A3 · Clinical and other domains
 
 Cells show change versus the full C0 fit in **MAE / QWK / AUPRC /
@@ -200,6 +208,8 @@ Residents’ Experience whole-star MAE rose from .348 to .362. Compliance
 and Staffing whole-star MAE stayed unchanged.
 
 ## Robustness
+
+![October lag, target definition, imputation and facility sensitivity experiments](experiment_figures/october_robustness.png)
 
 ### R1 · Single-month lags
 
