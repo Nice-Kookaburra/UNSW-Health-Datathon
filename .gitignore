@@ -16,4 +16,5 @@ __pycache__/
 /outputs/
 /results/
 
-final_wide.csv
+# CSV datasets and exports
+*.[cC][sS][vV]

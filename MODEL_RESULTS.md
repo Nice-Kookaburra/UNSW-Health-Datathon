@@ -523,6 +523,37 @@ python -m evaluation.competition_weights
 [Rolling weights](results/competition_weights/rolling_weights.csv) ·
 [Fitted models and imputers](results/competition_weights/fixed_ordinal_models.joblib)
 
+### Capped and uncapped Overall Rating weights
+
+These are the weights from the April temporal evaluation. C0 allows
+one indicator to receive up to 100%. C1 caps each indicator at 25%.
+The fitted weights sum to 100% before rounding. A dash marks a weight-loss
+indicator outside the 18-indicator feature set.
+[Full-precision weights for all five targets](backtest_figures/competition_weights_by_target.csv)
+
+| Indicator | F0 C0 uncapped | F0 C1 capped | F1 C0 uncapped | F1 C1 capped |
+|---|---:|---:|---:|---:|
+| ACQSC Non compliance | 0.00% | 3.72% | 0.34% | 2.86% |
+| Absenteeism | 0.00% | 0.00% | 0.00% | 0.00% |
+| Annualised Turnover less than 6 months tenure | 0.00% | 0.00% | 0.00% | 0.00% |
+| Annualised Turnover overall | 0.00% | 0.00% | 0.00% | 0.00% |
+| Care Minutes | 0.00% | 0.00% | 0.00% | 0.00% |
+| Complaints - Severity 1 | 0.00% | 0.76% | 0.00% | 0.00% |
+| Contribution Margin FYTD | 0.00% | 0.00% | 0.00% | 0.00% |
+| Falls | 34.70% | 25.00% | 28.55% | 25.00% |
+| IAD | 0.00% | 0.00% | 0.00% | 0.00% |
+| Injury Rate as % Workforce | 0.00% | 0.00% | 0.00% | 0.00% |
+| Medication Incident | 0.00% | 0.00% | 0.00% | 0.00% |
+| Net Promoter Score | 26.66% | 23.18% | 22.43% | 22.05% |
+| Occupancy | 0.00% | 2.78% | 0.01% | 2.08% |
+| Pressure Injury | 35.77% | 25.00% | 30.57% | 25.00% |
+| Quality of Consumer Experience | 2.87% | 11.04% | 9.89% | 10.35% |
+| Quality of Life | 0.00% | 7.51% | 6.00% | 6.88% |
+| RN Minutes | 0.00% | 0.00% | 0.00% | 0.00% |
+| SIRS | 0.00% | 1.00% | 0.00% | 0.39% |
+| Unplanned Weight Loss - Consecutive | — | — | 2.21% | 4.59% |
+| Unplanned Weight Loss - Significant | — | — | 0.00% | 0.80% |
+
 ## 20-indicator rerun
 
 F1 adds Consecutive and Significant Unplanned Weight Loss. Both first appear
@@ -605,4 +636,70 @@ foreach ($run in @('results/f1/F1_temporal_mean', 'results/f1/split_70_15_15/F1_
     python -m evaluation.star_bands --run-dir $run --low-band-max 3
 }
 python -m evaluation.split_diagnostics
+```
+
+## Rolling Overall Rating backtest
+
+This backtest asks whether the Overall Rating score brings homes rated
+three stars or fewer into the ten-review list. It forecasts July 2025,
+October 2025, January 2026 and April 2026. Each fit uses earlier labelled
+quarters, a training-only median imputer and indicator values from the
+three months before the forecast. Both ordinal weighting methods use fixed
+L2 regularisation of 0.01 on every fold. The backtest excludes all months
+after April 2026. Earlier quarters were used in model development, so the
+rolling results describe historical performance as well as the April
+holdout.
+
+The comparison uses the same homes with a rating in the forecast and
+previous quarters. The CSV reports both the operational RBSM score and
+the probability of three stars or fewer, along with carry-forward and
+training-mode baselines. It gives the expected number of hits under
+random tie-breaking alongside the actual count when ties use facility ID.
+The F1 model can be fitted only for April because earlier training sets do
+not contain observed values for both weight-loss indicators.
+
+| Forecast | Homes rated 3 or fewer | Previous rating | F0 equal-weight risk score | F0 learned risk score | F1 equal-weight risk score | F1 learned risk score |
+|---|---:|---:|---:|---:|---:|---:|
+| July 2025 | 8 | 4 | 1 | 2 | — | — |
+| October 2025 | 4 | 3 | 0 | 1 | — | — |
+| January 2026 | 6 | 2 | 2 | 2 | — | — |
+| April 2026 | 9 | 2 | 3 | 4 | 2 | 4 |
+
+The table counts cases in the top ten per snapshot, with ties broken by
+facility ID. F0 learned weights found 9 of 27 cases across the four
+snapshots, compared with 6 for equal weights and 11 for the previous
+rating. Random tie-breaking for the previous rating gives 11.71 expected
+hits across the four. In April, F1 learned weights increased average
+precision from 0.224 to 0.386 versus equal weights when ranking by the
+RBSM score. Both F1 models still predicted four stars for all 69 homes.
+
+```powershell
+python -m evaluation.overall_backtest
+```
+
+[Quarterly metrics](results/overall_backtest/quarterly_metrics.csv) ·
+[Predictions and risk scores](results/overall_backtest/predictions.csv)
+
+### Backtest figures
+
+The figures extend the observed-quarter comparison to equal-domain weights,
+the C0–C3 constraints, a 30% cap (C4), and a review list that uses the C4
+score to break ties on the previous rating. The four-quarter figures use
+F0 throughout. Whole-star MAE and Quality quadratic weighted kappa use
+pooled out-of-time predictions. Quality kappa uses Quality’s own paired
+cohort. The previous-rating baseline’s MAE is for Overall. The hybrid is
+a review ranking and has no separate star predictions.
+
+The hybrid caught 13 of 27 cases, compared with 11 for previous rating
+alone and 9 for C0, C1 or C4 alone. All seven indicator weighting methods
+had Overall whole-star MAE of 0.112. The chart values come from this
+rerun of the repository backtest.
+
+[Three-panel backtest summary](backtest_figures/backtest_summary.png) ·
+[Top-ten hits by quarter](backtest_figures/quarterly_top10_hits.png) ·
+[Highest-weighted Overall indicators](backtest_figures/top_indicator_weights.png) ·
+[Summary data](backtest_figures/backtest_summary.csv)
+
+```powershell
+python -m evaluation.backtest_figures
 ```
