@@ -21,7 +21,7 @@ def prediction_frame(model, X, observations, target):
     return frame
 
 
-def recall_at_k_by_quarter(predictions, k=10):
+def recall_at_k_by_quarter(predictions, k=10, *, low_star_max=2):
     if k < 1:
         raise ValueError("Recall@K requires a positive K")
     rows = []
@@ -32,8 +32,9 @@ def recall_at_k_by_quarter(predictions, k=10):
             ["poor_probability", *tie_breaks, FACILITY_COL],
             ascending=[False, *([True] * len(tie_breaks)), True],
         )
-        positives = int(ranked["actual_stars"].le(2).sum())
-        hits = int(ranked.head(k)["actual_stars"].le(2).sum())
+        low = ranked["actual_stars"].le(low_star_max)
+        positives = int(low.sum())
+        hits = int(low.head(k).sum())
         rows.append({
             QUARTER_COL: quarter, "n": len(group), "poor_count": positives,
             "k": min(len(group), k), "recall_at_k": hits / positives if positives else np.nan,

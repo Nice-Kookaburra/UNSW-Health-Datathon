@@ -174,6 +174,11 @@ python main.py --features F0 --split temporal
 python -m pytest tests/ -v
 ```
 
+For the competition evaluation with April 2026 held out, run
+`python -m evaluation.competition_weights`. This produces the fixed weight
+table, Overall risk scores, and matched comparisons described in the
+[competition results](MODEL_RESULTS.md#competition-weighting-evaluation).
+
 The pipeline looks for `data/final_wide.csv`, then `final_wide.csv` in the
 project root. Use `--data PATH` to choose a different file.
 

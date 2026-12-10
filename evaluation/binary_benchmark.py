@@ -42,12 +42,12 @@ def fit_classifier(train, validation, target, names, estimators):
     return model, [{**metrics, "selected": metrics is best} for metrics, _ in candidates]
 
 
-def evaluate_classifier(test, target, probability, k):
+def evaluate_classifier(test, target, probability, k, *, low_star_max=2):
     predictions = test[[*KEYS, target]].rename(columns={target: "actual_stars"}).copy()
     predictions["poor_probability"] = np.asarray(probability)
-    actual = predictions["actual_stars"].le(2)
+    actual = predictions["actual_stars"].le(low_star_max)
     positive = predictions["poor_probability"].ge(0.5)
-    quarterly = recall_at_k_by_quarter(predictions, k)
+    quarterly = recall_at_k_by_quarter(predictions, k, low_star_max=low_star_max)
     metrics = {
         **_ranking_metrics(actual, probability),
         "roc_auc": roc_auc_score(actual, probability) if actual.nunique() == 2 else np.nan,

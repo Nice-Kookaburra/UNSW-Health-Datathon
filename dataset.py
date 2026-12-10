@@ -1,6 +1,8 @@
 import pandas as pd
 
-df = pd.read_csv("final_wide.csv")
+from config.settings import DATA_PATH
+
+df = pd.read_csv(DATA_PATH)
 
 print("Dataset shape:", df.shape)
 

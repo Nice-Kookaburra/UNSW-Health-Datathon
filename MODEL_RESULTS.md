@@ -1,5 +1,10 @@
 # Approach A model results
 
+The [competition weighting evaluation](#competition-weighting-evaluation) uses
+April 2026 as the holdout and reports the fixed weights and resulting risk
+scores. Earlier experiments in this report include results based on ratings
+carried forward from April.
+
 The independently trained Quality model showed the clearest benefit from
 target-specific weights. For Overall Rating, the direct model performed
 slightly better than a blend of the four subcategory weight vectors. Giving
@@ -7,14 +12,18 @@ the temporal models another training quarter reduced error for four targets,
 with the largest improvement for Staffing. Overall Rating error was essentially
 unchanged.
 
-None of the five targets changed from April to July or from July to October
-2026. Carrying forward each facility's previous quarterly rating produced
-zero error on the temporal test rows. These results measure how well the
-indicators identify existing rating levels and leave downgrade detection open.
+The team reported that the datathon judges said April 2026 ratings were
+carried forward for the rest of the year. In `final_wide.csv`, every populated
+label for all five targets from May through October matches the facility's
+April label. November has no labels for these targets. The July and October
+evaluations therefore measure how well the indicators identify April rating
+levels. Carrying forward April's ratings gives zero error on those rows.
+Use verified rating snapshots through April for any evaluation of changes,
+with the previous observed rating as the baseline.
 
 ## Data and evaluation
 
-- The source file was [final_wide.csv](final_wide.csv), covering 70 facilities.
+- The source file was [final_wide.csv](data/final_wide.csv), covering 70 facilities.
   The primary F0 experiment used 18 indicators. F1 added the two weight-loss
   indicators.
 - Features use the three calendar months before each assumed quarterly snapshot.
@@ -188,8 +197,7 @@ larger split it placed seven of 28 low-star Staffing cases in the top ten,
 compared with four for logistic and three for ordinal regression. At the
 default 0.5 cutoff it flagged three cases, of which two were low-star cases.
 For Quality, XGBoost's AUPRC varied by split and its Recall@10 was lower on
-both. These tests held ratings constant across quarters and leave downgrade
-detection open.
+both. The held-out labels in these tests were carried forward from April.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -257,3 +265,260 @@ python -m evaluation.class_imbalance --run-dir results/split_70_15_15/F0_tempora
 
 [Original split metrics](results/F0_temporal_mean/class_imbalance/test_metrics.csv) ·
 [Larger training split metrics](results/split_70_15_15/F0_temporal_mean/class_imbalance/test_metrics.csv)
+
+## Four ordered Star Rating bands
+
+The ordinal model was refit on four bands: **1–2**, **3**, **4**, and **5**
+stars. The comparison used the original ordinal model with its one-star and
+two-star probabilities added together. The feature set, quarterly splits,
+imputers, and each target's selected constraints and regularisation were
+held fixed. Three losses were evaluated: unweighted, inverse square root
+of training band frequency, and inverse training band frequency. The weighted
+and unweighted candidates were selected on validation balanced accuracy,
+with band MAE breaking ties. Balanced accuracy averages recall across the
+bands observed in the evaluation set.
+
+### Class counts on the original training split
+
+| Target | 1–2 stars | 3 stars | 4 stars | 5 stars |
+|---|---:|---:|---:|---:|
+| Overall Rating | 0 | 44 | 298 | 7 |
+| Compliance | 0 | 0 | 53 | 297 |
+| Quality | 70 | 165 | 60 | 55 |
+| Resident Experience | 7 | 109 | 215 | 18 |
+| Staffing | 21 | 270 | 34 | 25 |
+
+Pooling the two lowest ratings improves the low band's sample size for
+Quality and Staffing. The band remains entirely absent for Overall Rating
+and Compliance. Resident Experience has seven low-band training rows and
+two test rows on the original split.
+
+### Held-out balanced accuracy
+
+| Target | Original split, original model | Original split, selected refit | Larger training split, original model | Larger training split, selected refit |
+|---|---:|---:|---:|---:|
+| Overall Rating | 0.500 | 0.562 | 0.500 | 0.531 |
+| Compliance | 0.500 | 0.844 | 0.500 | 0.978 |
+| Quality | 0.288 | 0.434 | 0.325 | 0.380 |
+| Resident Experience | 0.273 | 0.297 | 0.269 | 0.269 |
+| Staffing | 0.250 | 0.237 | 0.250 | 0.323 |
+
+- **Quality.** The validation-selected refit used full inverse-frequency
+  weighting on both splits. It correctly assigned **29 of 38** and
+  **12 of 19** low-star cases to the low band, compared with **5 of 38**
+  and **5 of 19** for the original model. Low-band Recall@10 went from
+  31.6% to 28.9% on the original split and stayed at 36.8% on the larger
+  split. The moderate weighting variant was a useful sensitivity check.
+  It improved balanced accuracy over the original model on both splits
+  and increased overall band accuracy from 44.3% to 49.3% and from 47.1%
+  to 54.3%, respectively. These are descriptive test results.
+- **Overall Rating.** Moderate weighting recovered three of 18 three-star
+  cases on the original split, compared with zero for the original fit.
+  Overall accuracy fell from 87.0% to 85.5%.
+- **Staffing.** Full weighting raised low-band Recall@10 from 12.5% to
+  16.1% on the original split and from 10.7% to 21.4% on the larger split.
+  Overall band accuracy fell from 42.9% to 22.9% and 25.7%, respectively.
+- **Compliance and Resident Experience.** Only one or two observations
+  supported the rarest evaluated band in each test split. For Compliance,
+  this was the four-star band. For Resident Experience, it was the 1–2-star
+  band, and no selected fit assigned a test case correctly to it.
+
+Grouping alone reproduced the original model's band accuracy on these
+splits. The larger changes came from weighting. The held-out labels were
+carried forward from April.
+
+```bash
+python -m evaluation.star_bands --run-dir results/F0_temporal_mean
+python -m evaluation.star_bands --run-dir results/split_70_15_15/F0_temporal_mean
+```
+
+[Original split metrics](results/F0_temporal_mean/star_bands/metrics.csv) ·
+[Original split per-band recall](results/F0_temporal_mean/star_bands/per_band_metrics.csv) ·
+[Larger training split metrics](results/split_70_15_15/F0_temporal_mean/star_bands/metrics.csv)
+
+## Three ordered Star Rating bands
+
+This experiment pooled **1–3 stars** and kept **4** and **5** as separate
+bands. It used the same saved temporal splits, features and model selection
+procedure as the four-band experiment. The comparison groups probabilities
+from the original ordinal model into the same three bands. Low-band ranking
+metrics here use the cutoff of three stars. Balanced accuracy averages recall
+over the bands observed in the test set.
+
+### Test balanced accuracy
+
+| Target | Original split, grouped predictions | Original split, selected refit | Larger training split, grouped predictions | Larger training split, selected refit |
+|---|---:|---:|---:|---:|
+| Overall Rating | 0.500 | 0.563 | 0.500 | 0.531 |
+| Compliance | 0.500 | 0.844 | 0.500 | 0.978 |
+| Quality | 0.377 | 0.453 | 0.353 | 0.393 |
+| Resident Experience | 0.362 | 0.392 | 0.358 | 0.394 |
+| Staffing | 0.333 | 0.318 | 0.333 | 0.426 |
+
+For Overall Rating, validation selected inverse square-root frequency weighting
+on both splits. The refit correctly assigned **3 of 18** low-band rows in
+July and October on the original split and **1 of 9** in October on the larger
+training split. The original model assigned zero rows to that band on both
+tests. Accuracy fell from **87.0%** to **85.5%** and **84.1%**, respectively.
+Low-band Recall@10 fell from **27.8% to 22.2%** and from **22.2% to 11.1%**.
+All low-band Overall Rating rows were three-star rows. Both tests used
+labels carried forward from April, which had zero five-star Overall Ratings.
+
+The refit improved balanced accuracy for most targets, while raw accuracy
+fell for all five on both splits. Compliance's improvement rests on two
+four-star test rows in the original split and one in the larger training split.
+
+```bash
+python -m evaluation.star_bands --run-dir results/F0_temporal_mean --low-band-max 3
+python -m evaluation.star_bands --run-dir results/split_70_15_15/F0_temporal_mean --low-band-max 3
+```
+
+[Original split metrics](results/F0_temporal_mean/star_bands_1_3/metrics.csv) ·
+[Original split per-band recall](results/F0_temporal_mean/star_bands_1_3/per_band_metrics.csv) ·
+[Larger training split metrics](results/split_70_15_15/F0_temporal_mean/star_bands_1_3/metrics.csv) ·
+[Larger training split per-band recall](results/split_70_15_15/F0_temporal_mean/star_bands_1_3/per_band_metrics.csv)
+
+## April 2026 downgrade forecast
+
+A downgrade is a drop of at least one star from the previous quarterly
+snapshot. The test compares January and April 2026 ratings for each facility.
+It uses the previous rating and the existing 18 RBSM indicators averaged
+over January to March. Ratings and indicator rows after April are excluded.
+
+July 2025, October 2025 and January 2026 served as rolling validation
+quarters. Each fold fit the model and median imputer on earlier rows only.
+Mean validation average precision selected logistic regularisation, with
+Brier score breaking ties. The two models were then refit on all five
+development quarters from January 2025 through January 2026. The date
+alignment uses the CSV snapshot months. Actual publication dates remain
+unverified.
+
+| Target | April downgrades | Average precision, previous rating only | Average precision, with RBSM | Top-ten downgrades, previous rating only | Top-ten downgrades, with RBSM |
+|---|---:|---:|---:|---:|---:|
+| Overall Rating | 9 / 69 | 0.333 | 0.278 | 2 | 3 |
+| Compliance | 0 / 70 | — | — | — | — |
+| Quality | 22 / 70 | 0.390 | 0.405 | 4 | 3 |
+| Residents’ Experience | 6 / 69 | 0.193 | 0.261 | 2 | 3 |
+| Staffing | 32 / 70 | 0.617 | 0.681 | 8 | 8 |
+
+Carrying forward January's rating predicts zero downgrades. The previous-rating
+logistic model provides a ranking baseline. Its scores tie across homes with
+the same previous rating. The table breaks ties by facility number. Averaging
+over random tie breaks gives expected top-ten counts of 2.92 for Overall
+Rating, 2.35 for Quality, 2.37 for Residents’ Experience and 7.78 for
+Staffing. The indicators improved average precision on three targets, with
+the largest increase for Residents’ Experience based on six test events.
+These are results for one held-out quarter. Compliance had zero downgrades
+in development and in April, so no classifier was fit for that target.
+
+```bash
+python -m evaluation.downgrade_forecast
+```
+
+[April metrics](results/april_2026_downgrades/april_metrics.csv) ·
+[April predictions](results/april_2026_downgrades/april_predictions.csv) ·
+[Rolling validation](results/april_2026_downgrades/validation_metrics.csv) ·
+[Transition counts](results/april_2026_downgrades/transition_counts.csv)
+
+## Competition weighting evaluation
+
+The proposed submission uses **L2-regularised constrained ordinal regression**
+with the original 1–5 Star Ratings and the 18 F0 risk indicators. A separate
+fit produces weights for each of the five ratings. Use the direct Overall
+Rating weights for Uniting's single risk score. The weights are non-negative,
+sum to 100%, and are capped at 25% per indicator (C1).
+
+The score is the weighted mean of the 0–5 indicator ratings multiplied by
+20. A higher percentage means higher risk. For the April forecasts, the
+indicator inputs were averaged over January to March. Missing indicators
+were imputed using training medians and are flagged in the score table.
+The current equal-weight approach was evaluated on the same 18 inputs.
+Star Ratings did not enter the indicator model. January's rating was
+evaluated separately as the carry-forward benchmark.
+
+### Does weighting help across time and facilities?
+
+Rolling validation used July 2025, October 2025 and January 2026, with an
+expanding training set and earlier-only median imputation. Mean validation
+expected-star MAE selected L2 regularisation. The final fits used the five
+available snapshots from January 2025 through January 2026. April 2026 was
+held out from selection and fitting. The separate facility test reserved
+14 homes before tuning and tested them on April ratings. The two tests share
+an April snapshot, and some targets have only 13 labelled held-out homes.
+Every populated outcome in the quarterly snapshots used for modelling
+matched `data/Star_Rating.csv`. The source file has no June 2025 ratings,
+a month that supplies indicator inputs only for the July forecast. The CSV
+snapshot dates were used for time alignment. Public release dates for
+individual facility ratings remain unverified.
+
+| Target | April labels | April equal weights | April C1 | Unseen homes equal weights | Unseen homes C1 |
+|---|---:|---:|---:|---:|---:|
+| Overall Rating | 69 | 0.209 | 0.202 | 0.189 | 0.164 |
+| Compliance | 70 | 0.162 | 0.161 | 0.167 | 0.149 |
+| Quality | 70 | 0.789 | 0.788 | 0.828 | 0.811 |
+| Residents’ Experience | 69 | 0.495 | 0.475 | 0.479 | 0.434 |
+| Staffing | 70 | 0.774 | 0.776 | 0.804 | 0.806 |
+
+The table reports mean absolute error of the probability-weighted star
+prediction. For Overall Rating, C1 and equal weights both predicted four
+stars for all 69 April homes, correctly classifying 60. Their exact-star MAE
+was 0.130, compared with 0.188 for carrying forward January's rating.
+C1's expected-star MAE was 0.202 on those same rows, so the comparison
+with carry-forward depends on which prediction is used. The uncapped
+Overall Rating model achieved an expected-star MAE of 0.196. C1 is the
+proposed concentration limit. The training data contains zero one- or two-star
+Overall Ratings, and April contains zero five-star Overall Ratings. April
+provides one observed forecast test.
+
+### Which indicators matter, and do they differ by rating?
+
+For Overall Rating, Falls and Pressure Injury each received **25%**, and
+Net Promoter Score received **23.2%**. Falls and Pressure Injury reached
+the 25% cap in all three rolling fits. Net Promoter Score varied from
+**13.0% to 24.7%** across those fits. The stable cap hits show that both
+indicators repeatedly ranked highly under C1. The fitted weights are
+associations with subsequent ratings.
+
+The target-specific fits have different priorities. Quality put the most
+weight on Falls (21.9%), followed by SIRS (15.6%) and Pressure Injury (13.5%).
+Residents’ Experience put 25% each on serious complaints, Net Promoter
+Score and ACQSC non-compliance. Staffing put the most weight on IAD (23.4%),
+followed by Net Promoter Score (20.7%). These are descriptive differences
+between fitted scores.
+
+### Do Clinical and weight-loss indicators help?
+
+The Clinical ablation compares the same facilities, snapshots, model
+family, cap and selection procedure. It removes the five Clinical inputs
+from F0 while retaining the other 13 indicators. The weight-loss comparison
+fits both models on the same January rows using the same C1 regularisation
+selected for F0. The two weight-loss indicators first have data in
+November 2025, so January is the only pre-April snapshot with usable inputs
+for both. This sensitivity check has a shorter training history.
+
+| Target | C1 with Clinical | C1 without Clinical | January-only F0 | January-only F1 with weight loss |
+|---|---:|---:|---:|---:|
+| Overall Rating | 0.202 | 0.205 | 0.174 | 0.175 |
+| Compliance | 0.161 | 0.161 | 0.056 | 0.056 |
+| Quality | 0.788 | 0.828 | 0.751 | 0.750 |
+| Residents’ Experience | 0.475 | 0.484 | 0.447 | 0.475 |
+| Staffing | 0.776 | 0.770 | 0.865 | 0.844 |
+
+Clinical indicators made their clearest contribution for Quality. Its
+average precision for identifying one- and two-star ratings rose from
+0.443 to 0.553 when Clinical indicators were included. Weight loss had
+mixed results and remains a sensitivity check. The separate
+[downgrade forecast](#april-2026-downgrade-forecast) supports the early-warning
+discussion using actual January-to-April rating changes.
+
+```bash
+python -m evaluation.competition_weights
+```
+
+[Fixed weights by rating](results/competition_weights/fixed_weights_pct.csv) ·
+[Overall RBSM scores](results/competition_weights/overall_risk_scores.csv) ·
+[April comparisons](results/competition_weights/april_metrics.csv) ·
+[Predictions](results/competition_weights/april_scores_and_predictions.csv) ·
+[Rolling validation](results/competition_weights/rolling_validation.csv) ·
+[Rolling weights](results/competition_weights/rolling_weights.csv) ·
+[Fitted models and imputers](results/competition_weights/fixed_ordinal_models.joblib)
