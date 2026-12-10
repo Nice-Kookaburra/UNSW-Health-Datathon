@@ -61,6 +61,15 @@ def test_guardrails_reject_invalid_and_incomplete_ratings():
         calculate_risk_score([[1, 2]], [[0.5, 0.5]])
 
 
+def test_ordinal_weights_shift_intercept_only_class_probabilities():
+    X = np.zeros((4, len(NAMES)))
+    y = [1, 2, 2, 4]
+    model = ConstrainedOrdinalModel(NAMES, DOMAINS).fit(X, y, sample_weight=[1, 2, 1, 4])
+    np.testing.assert_allclose(model.predict_proba(X[:1]), [[0.125, 0.375, 0.5]], atol=1e-6)
+    with pytest.raises(ValueError, match="sample weights"):
+        model.fit(X, y, sample_weight=[0, 0, 0, 0])
+
+
 @pytest.mark.parametrize("classes", [[1, 4], [1, 2, 4], [1, 2, 3, 4, 5]])
 @pytest.mark.parametrize("fixed", [False, True])
 def test_ordinal_fits_and_preserves_probability_and_weight_constraints(classes, fixed):

@@ -26,10 +26,11 @@ def recall_at_k_by_quarter(predictions, k=10):
         raise ValueError("Recall@K requires a positive K")
     rows = []
     for quarter, group in predictions.groupby(QUARTER_COL):
-        # Expected stars break ties when all poor probabilities are identical.
+        # Binary models provide only a poor-outcome probability.
+        tie_breaks = ["expected_stars"] if "expected_stars" in group else []
         ranked = group.sort_values(
-            ["poor_probability", "expected_stars", FACILITY_COL],
-            ascending=[False, True, True],
+            ["poor_probability", *tie_breaks, FACILITY_COL],
+            ascending=[False, *([True] * len(tie_breaks)), True],
         )
         positives = int(ranked["actual_stars"].le(2).sum())
         hits = int(ranked.head(k)["actual_stars"].le(2).sum())

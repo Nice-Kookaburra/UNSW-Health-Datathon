@@ -38,12 +38,22 @@ class ConstrainedOrdinalModel:
             raise ValueError("Model inputs must be finite risk ratings in [0, 1]")
         return X
 
-    def fit(self, X, y):
+    def fit(self, X, y, sample_weight=None):
         X = self._check_features(X)
         y = np.asarray(y)
         if y.shape != (len(X),) or not np.isin(y, np.arange(1, 6)).all():
             raise ValueError("Expected one reversed Star Rating (1–5) per row")
-        classes, category, counts = np.unique(y, return_inverse=True, return_counts=True)
+        weights_by_row = np.ones(len(y)) if sample_weight is None else np.asarray(sample_weight, dtype=float)
+        if (
+            weights_by_row.shape != y.shape or not np.isfinite(weights_by_row).all()
+            or np.any(weights_by_row < 0) or not np.any(weights_by_row > 0)
+        ):
+            raise ValueError("Expected finite nonnegative sample weights with a positive total")
+        included = weights_by_row > 0
+        X, y, weights_by_row = X[included], y[included], weights_by_row[included]
+        weights_by_row = weights_by_row / weights_by_row.max()
+        weights_by_row /= weights_by_row.sum()
+        classes, category = np.unique(y, return_inverse=True)
         if len(classes) < 2:
             raise ValueError("Training requires at least two observed ordinal categories")
         if not np.isfinite(self.regularisation) or self.regularisation < 0:
@@ -76,7 +86,10 @@ class ConstrainedOrdinalModel:
                 initial_weights = feasibility["initial_weights"]
 
         # Optimise the first threshold and positive gaps to keep trial thresholds ordered.
-        initial_thresholds = logit(np.cumsum(counts)[:-1] / len(y)) + (X @ initial_weights).mean()
+        class_mass = np.bincount(category, weights=weights_by_row)
+        initial_thresholds = (
+            logit(np.cumsum(class_mass)[:-1]) + weights_by_row @ (X @ initial_weights)
+        )
         initial = np.r_[initial_weights, 1.0, initial_thresholds[0], np.diff(initial_thresholds)]
         lower_index = category - 1
         upper_index = category
@@ -104,16 +117,16 @@ class ConstrainedOrdinalModel:
             upper_slope[interior] += gap_term
             lower_slope[interior] -= gap_term
             threshold_grad = -(
-                np.bincount(upper_index[has_upper], weights=upper_slope[has_upper],
+                np.bincount(upper_index[has_upper], weights=(weights_by_row * upper_slope)[has_upper],
                             minlength=len(thresholds))
-                + np.bincount(lower_index[has_lower], weights=lower_slope[has_lower],
+                + np.bincount(lower_index[has_lower], weights=(weights_by_row * lower_slope)[has_lower],
                               minlength=len(thresholds))
-            ) / len(X)
+            )
             coefficient_grad = (
-                X.T @ (expit(-upper) - expit(lower)) / len(X)
+                X.T @ (weights_by_row * (expit(-upper) - expit(lower)))
                 + 2 * self.regularisation * coefficients
             )
-            loss = -log_probability.mean() + self.regularisation * (coefficients @ coefficients)
+            loss = -(weights_by_row @ log_probability) + self.regularisation * (coefficients @ coefficients)
             return loss, np.r_[
                 scale * coefficient_grad, weights @ coefficient_grad,
                 np.cumsum(threshold_grad[::-1])[::-1],
