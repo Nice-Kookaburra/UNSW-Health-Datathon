@@ -9,6 +9,9 @@ def get_domain_constraints(
 ):
     domain_limits = domain_limits or {}
     constraints = []
+    missing = set(indicator_names) - set(domain_mapping)
+    if domain_limits and missing:
+        raise ValueError(f"Missing domain mappings: {sorted(missing)}")
 
     for domain, (lower, upper) in domain_limits.items():
 

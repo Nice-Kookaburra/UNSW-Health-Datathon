@@ -5,8 +5,12 @@ def check_data_quality(ratings, weights):
     ratings = np.asarray(ratings, dtype=float)
     weights = np.asarray(weights, dtype=float)
 
-    if ratings.shape != weights.shape:
+    if ratings.ndim != 1 or ratings.shape != weights.shape:
         raise ValueError("Incorrect input dimensions")
+    if not np.isfinite(weights).all() or np.any(weights < 0):
+        raise ValueError("Invalid weight vector")
+    if not np.isclose(weights.sum(), 1.0, atol=1e-6, rtol=0):
+        raise ValueError("Weights must sum to one")
 
     missing = np.isnan(ratings)
 

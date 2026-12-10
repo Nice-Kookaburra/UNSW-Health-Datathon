@@ -1,5 +1,7 @@
 import pandas as pd
 
+from rbsm.scoring import calculate_risk_score
+
 
 def explain_risk_score(
     indicator_names,
@@ -7,6 +9,12 @@ def explain_risk_score(
     weights,
     domain_mapping
 ):
+    if len(set(indicator_names)) != len(indicator_names):
+        raise ValueError("Duplicate indicator names")
+    missing = set(indicator_names) - set(domain_mapping)
+    if missing:
+        raise ValueError(f"Missing domain mappings: {sorted(missing)}")
+    score = calculate_risk_score(ratings, weights)
     df = pd.DataFrame({
         "indicator": indicator_names,
         "rating": ratings,
@@ -19,9 +27,7 @@ def explain_risk_score(
 
     df["weight_pct"] = df["weight"] * 100
 
-    df["risk_contribution"] = (
-        df["weight"] * df["rating"] * 20
-    )
+    df["risk_contribution"] = score["contributions"]
 
     domain_summary = (
         df.groupby("domain")[

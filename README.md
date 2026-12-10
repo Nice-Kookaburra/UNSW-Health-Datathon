@@ -165,3 +165,65 @@ Enable Uniting to identify emerging quality risks earlier and prioritise residen
 ## 9. Reference
 
 UNSW Health Data Science Datathon 2026 — Challenge Brief, pages 2–6.
+
+## 10. Run Approach A
+
+```bash
+python -m pip install -r requirements.txt
+python main.py --features F0 --split temporal
+python -m pytest tests/ -v
+```
+
+The pipeline looks for `data/final_wide.csv`, then `final_wide.csv` in the
+project root. Use `--data PATH` to choose a different file.
+
+| Experiment | Arguments |
+| --- | --- |
+| All 20 eligible indicators | `--features F1` |
+| Generalisation to held-out facilities | `--split facility` |
+| Clinical ablation | `--without-clinical` |
+| Alternative aggregation | `--aggregation latest`, `max` or `recency` |
+| All five Star Rating outcomes | `--target all` |
+
+F0 uses 18 indicators and F1 adds the two weight-loss indicators. Both exclude
+the Star Rating risk indicator. The pipeline uses January, April, July and
+October as assumed Star Rating snapshot months. It uses the previous three
+calendar months for features and requires two available monthly values per
+indicator. The latest aggregation uses the month immediately before the snapshot.
+Recency weights the three months 1, 2 and 3 from oldest to newest, using the
+weights of available months. Missing features are imputed using training medians.
+An indicator with no observed training values stops the run.
+
+The default temporal split starts validation in April 2026 and test in July
+2026. Use `--target-months`, `--validation-start` and `--test-start` to
+change those assumptions. The facility split holds out disjoint groups of
+facilities across the same reporting dates. Use a separate `--output-dir`
+when comparing custom date settings.
+For a roughly 70/15/15 split by facility, use
+`--split facility --facility-train-fraction 0.70`. The remaining facilities
+are divided as evenly as possible between validation and test.
+
+The six comparisons are equal-indicator weighting, equal-domain weighting and
+learned configurations C0–C3. Clinical ablation runs the two baselines plus C0
+and C1, since C2 and C3 require a Clinical domain. The 25% individual cap and
+10–40% domain bounds are experimental settings. Validation expected-star MAE
+selects regularisation within each comparison and the final learned weight table
+among models with usable predictive scale. The test split measures the selected
+fits. Recall@K is calculated separately per quarter and averaged across quarters
+that contain ratings of one or two stars.
+
+The default output folder is `results/F0_temporal_mean/`. Each target directory
+contains metrics, test predictions, quarterly Recall@K, weight tables and
+Joblib bundles with the fitted model, training imputer and feature order.
+`selected_weights.csv` contains one fixed weight per indicator.
+`--target all` also exports `target_weight_matrix_pct.csv` with one percentage
+column per independently trained outcome. `target_weight_comparison.csv` compares
+the selected target-specific fits with Overall Rating weights reused across
+subcategories and an equal blend of the four subcategory weight vectors used for
+Overall Rating. Each reused vector stays fixed while its ordinal scale and
+thresholds are fit for the receiving target. The selected Overall Rating weights
+remain the direct fit for that outcome.
+
+`monthly_risk_scores.csv` records coverage and weighted RBSM scores for complete
+raw monthly records. The accompanying contribution tables show how indicators and
+domains add to each score. Incomplete months have a blank score.

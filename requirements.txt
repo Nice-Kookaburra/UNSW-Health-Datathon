@@ -1,4 +1,8 @@
 jupyterlab
 matplotlib
+numpy
 pandas
+scipy
 scikit-learn
+pytest
+joblib

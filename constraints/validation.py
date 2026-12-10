@@ -1,8 +1,5 @@
 import numpy as np
 
-# Validator for constraints and weights.
-import numpy as np
-
 
 def validate_weights(
     weights,
@@ -42,14 +39,11 @@ def validate_weights(
             )
 
     for domain, (lower, upper) in domain_limits.items():
-
-        domain_weight = sum(
-            weight
-            for name, weight in zip(
-                indicator_names, weights
-            )
-            if domain_mapping[name] == domain
-        )
+        members = [domain_mapping.get(name) == domain for name in indicator_names]
+        if not any(members):
+            errors.append(f"No indicators for domain {domain}")
+            continue
+        domain_weight = weights[members].sum()
 
         if not lower - tolerance <= domain_weight <= upper + tolerance:
             errors.append(

@@ -1,6 +1,8 @@
 import numpy as np
 from scipy.optimize import linprog
 
+from constraints.domain_constraints import get_domain_constraints
+
 
 def check_feasibility(
     indicator_names,
@@ -10,6 +12,11 @@ def check_feasibility(
 ):
     n = len(indicator_names)
     domain_limits = domain_limits or {}
+    if not n or len(bounds) != n:
+        raise ValueError("Weight bounds must match the indicators")
+    if any(not 0 <= lower <= upper <= 1 for lower, upper in bounds):
+        raise ValueError("Invalid weight bounds")
+    get_domain_constraints(indicator_names, domain_mapping, domain_limits)
 
     A_ub = []
     b_ub = []
