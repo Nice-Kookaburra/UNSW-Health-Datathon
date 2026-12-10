@@ -15,3 +15,5 @@ __pycache__/
 /data/
 /outputs/
 /results/
+
+final_wide.csv
