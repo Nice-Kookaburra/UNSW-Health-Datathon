@@ -1,5 +1,14 @@
 # Datathon experiments including copied ratings
 
+The [20-indicator rerun](MODEL_RESULTS.md#20-indicator-rerun) repeats the full
+October suite and both matched-training arms. April 2026 was the only
+eligible full-feature validation snapshot in the matched three-month-mean
+models. With the same October holdout, C0 Overall Rating expected-star MAE
+was 0.2115 through April only and 0.2130 after adding the five copied months.
+The five added development months and October holdout repeat April's ratings.
+[Observed-training F1 metrics](results/f1/model_experiments_matched_observed/metrics.csv) ·
+[Copied-training F1 metrics](results/f1/model_experiments_matched_copied/metrics.csv)
+
 Adding the copied development labels **changed the learned weights and
 had mixed effects on October error**. Overall Rating expected-star MAE
 rose from .208 to .212 for C0. The other four targets had lower

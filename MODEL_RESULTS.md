@@ -522,3 +522,87 @@ python -m evaluation.competition_weights
 [Rolling validation](results/competition_weights/rolling_validation.csv) ·
 [Rolling weights](results/competition_weights/rolling_weights.csv) ·
 [Fitted models and imputers](results/competition_weights/fixed_ordinal_models.joblib)
+
+## 20-indicator rerun
+
+F1 adds Consecutive and Significant Unplanned Weight Loss. Both first appear
+in November 2025. January 2026 is the first quarterly snapshot with both
+inputs available in the lookback and the only one before April. The
+full-history fits retain earlier rows and use training-only imputation
+(median by default). The Clinical ablations remove all seven Clinical
+indicators, including both weight-loss inputs.
+
+### Observed April 2026 holdout
+
+| Target | F0 capped weights | F1 equal weights | F1 capped weights | F1 capped weights, unseen homes |
+|---|---:|---:|---:|---:|
+| Overall Rating | 0.202 | 0.209 | 0.204 | 0.167 |
+| Compliance | 0.161 | 0.171 | 0.159 | 0.149 |
+| Quality | 0.788 | 0.788 | 0.786 | 0.809 |
+| Residents’ Experience | 0.475 | 0.495 | 0.495 | 0.489 |
+| Staffing | 0.776 | 0.774 | 0.773 | 0.810 |
+
+Values are expected-star MAE. For F1 Overall Rating, C0 reached 0.202.
+The capped model’s single-rating MAE was 0.130. The full-feature April
+ordinal fits used fixed L2 of 0.01 because each earlier validation fold
+lacked weight-loss observations in training. Variants with sufficient
+coverage, including the Clinical ablation, still used rolling selection.
+The F1 downgrade logistic models with RBSM indicators used fixed C of 1
+for the same reason. The April comparisons cover one observed outcome wave.
+
+[Fixed weights](results/f1/competition_weights/fixed_weights_pct.csv) ·
+[Overall scores](results/f1/competition_weights/overall_risk_scores.csv) ·
+[April metrics](results/f1/competition_weights/april_metrics.csv) ·
+[April downgrade metrics](results/f1/april_2026_downgrades/april_metrics.csv) ·
+[Fitted models and imputers](results/f1/competition_weights/fixed_ordinal_models.joblib)
+
+### Experiment outputs
+
+| Experiments | Outputs |
+|---|---|
+| E1–E6, A1–A5 and R1–R4 on the observed April holdout | [Metrics](results/f1/model_experiments/metrics.csv) · [Weights](results/f1/model_experiments/weights.csv) · [Outcome definitions](results/f1/model_experiments/outcome_definitions.csv) |
+| E1–E6, A1–A5 and R1–R4 including copied labels | [October metrics](results/f1/model_experiments_inclusion/metrics.csv) · [Observed-training arm](results/f1/model_experiments_matched_observed/metrics.csv) · [Copied-training arm](results/f1/model_experiments_matched_copied/metrics.csv) |
+| Five-target weighting and Clinical ablation | [Temporal metrics](results/f1/F1_temporal_mean/summary.csv) · [Target-weight comparisons](results/f1/F1_temporal_mean/target_weight_comparison.csv) · [Clinical ablation](results/f1/F1_temporal_mean_without_clinical/summary.csv) |
+| Facility split and aggregation variants | [Facility](results/f1/F1_facility_mean/summary.csv) · [Latest](results/f1/F1_temporal_latest/summary.csv) · [Maximum](results/f1/F1_temporal_max/summary.csv) · [Recency-weighted](results/f1/F1_temporal_recency/summary.csv) |
+| Approximate 70/15/15 splits, overfitting and expanding weight stability | [Matched split metrics](results/f1/split_diagnostics/matched_splits.csv) · [Overfitting metrics](results/f1/split_diagnostics/overfitting.csv) · [Stability windows](results/f1/split_diagnostics/stability_windows.csv) |
+| Binary logistic regression and XGBoost | [Logistic, original](results/f1/F1_temporal_mean/binary_logistic/test_metrics.csv) · [Logistic, larger](results/f1/split_70_15_15/F1_temporal_mean/binary_logistic/test_metrics.csv) · [XGBoost, original](results/f1/F1_temporal_mean/binary_xgboost/model_comparison.csv) · [XGBoost, larger](results/f1/split_70_15_15/F1_temporal_mean/binary_xgboost/model_comparison.csv) |
+| Class imbalance interventions | [Original](results/f1/F1_temporal_mean/class_imbalance/test_metrics.csv) · [Larger](results/f1/split_70_15_15/F1_temporal_mean/class_imbalance/test_metrics.csv) |
+| Four- and three-band ordinal refits | [Four bands, original](results/f1/F1_temporal_mean/star_bands/metrics.csv) · [Four bands, larger](results/f1/split_70_15_15/F1_temporal_mean/star_bands/metrics.csv) · [Three bands, original](results/f1/F1_temporal_mean/star_bands_1_3/metrics.csv) · [Three bands, larger](results/f1/split_70_15_15/F1_temporal_mean/star_bands_1_3/metrics.csv) |
+
+Three of the original four stability windows end before January and have no
+training observations for either weight-loss indicator. The single eligible
+window cannot give a pairwise stability estimate. The April month −3-only
+variant also has no observed weight-loss values in training because the
+January snapshot’s third lag is October 2025. The October suite has enough
+history to fit this lag. Overall Rating and Compliance have one binary
+class in the historical forecast training splits. July and October test
+labels in those splits repeat April, which limits the conclusions to
+predicting rating levels.
+
+### Reproduce the F1 runs
+
+```powershell
+python -m evaluation.model_experiments --features F1
+python -m evaluation.model_experiments --features F1 --include-copied-ratings
+python -m evaluation.model_experiments --features F1 --matched-training observed
+python -m evaluation.model_experiments --features F1 --matched-training copied
+python -m evaluation.competition_weights --features F1
+python -m evaluation.downgrade_forecast --features F1
+
+python main.py --features F1 --target all --output-dir results/f1
+python main.py --features F1 --target all --output-dir results/f1 --split facility
+python main.py --features F1 --target all --output-dir results/f1 --without-clinical
+foreach ($aggregation in @('latest', 'max', 'recency')) {
+    python main.py --features F1 --target all --output-dir results/f1 --aggregation $aggregation
+}
+python main.py --features F1 --target all --output-dir results/f1/split_70_15_15 --validation-start 2026-07-01 --test-start 2026-10-01
+python main.py --features F1 --target all --output-dir results/f1/split_70_15_15 --split facility --facility-train-fraction 0.70
+foreach ($run in @('results/f1/F1_temporal_mean', 'results/f1/split_70_15_15/F1_temporal_mean')) {
+    python -m evaluation.binary_logistic --run-dir $run
+    python -m evaluation.binary_xgboost --run-dir $run
+    python -m evaluation.class_imbalance --run-dir $run
+    python -m evaluation.star_bands --run-dir $run
+    python -m evaluation.star_bands --run-dir $run --low-band-max 3
+}
+python -m evaluation.split_diagnostics
+```

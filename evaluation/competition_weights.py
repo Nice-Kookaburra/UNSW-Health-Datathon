@@ -22,19 +22,19 @@ from rbsm.scoring import calculate_risk_score, equal_indicator_weights
 HOLDOUT = pd.Timestamp("2026-04-01")
 PREVIOUS = "previous_stars"
 PRIMARY = "C1 F0"
-EQUAL = "Equal F0"
 WEIGHT_LOSS_SPLIT = "April weight-loss matched"
+F1_FALLBACK_REGULARISATION = 0.01
 
 
-def _variants():
-    f0, f1 = FEATURE_CONFIGS["F0"], FEATURE_CONFIGS["F1"]
-    nonclinical = tuple(name for name in f0 if DOMAIN_MAPPING[name] != "Clinical")
+def _variants(features):
+    names = FEATURE_CONFIGS[features]
+    nonclinical = tuple(name for name in names if DOMAIN_MAPPING[name] != "Clinical")
     return {
-        EQUAL: (f0, {"fixed_weights": equal_indicator_weights(f0)}),
-        "C0 F0": (f0, CONSTRAINT_CONFIGS["C0"]),
-        PRIMARY: (f0, CONSTRAINT_CONFIGS["C1"]),
-        "C1 F0 without Clinical": (nonclinical, CONSTRAINT_CONFIGS["C1"]),
-        "C1 F1": (f1, CONSTRAINT_CONFIGS["C1"]),
+        f"Equal {features}": (names, {"fixed_weights": equal_indicator_weights(names)}),
+        f"C0 {features}": (names, CONSTRAINT_CONFIGS["C0"]),
+        f"C1 {features} without Clinical": (nonclinical, CONSTRAINT_CONFIGS["C1"]),
+        PRIMARY: (FEATURE_CONFIGS["F0"], CONSTRAINT_CONFIGS["C1"]),
+        "C1 F1": (FEATURE_CONFIGS["F1"], CONSTRAINT_CONFIGS["C1"]),
     }
 
 
@@ -50,7 +50,7 @@ def _fit(frame, target, names, options, regularisation, *, strategy="median", do
     return model, imputer
 
 
-def _select(development, target, names, options, **fit_options):
+def _select(development, target, names, options, *, fallback=None, **fit_options):
     quarters = sorted(development[QUARTER_COL].unique())
     folds = [
         (quarter, development.loc[development[QUARTER_COL] < quarter],
@@ -62,6 +62,8 @@ def _select(development, target, names, options, **fit_options):
         for quarter, train, validation in folds:
             if train[target].nunique() < 2 or validation.empty:
                 continue
+            if fallback is not None and train.loc[train[target].notna(), list(names)].isna().all().any():
+                continue
             model, imputer = _fit(train, target, names, options, strength, **fit_options)
             X = imputer.transform(validation[list(names)]) / 5
             mae = np.abs(validation[target].to_numpy() - model.predict_expected_stars(X)).mean()
@@ -72,6 +74,11 @@ def _select(development, target, names, options, **fit_options):
                 "expected_mae": mae,
             })
     if not rows:
+        if fallback is not None:
+            return fallback, pd.DataFrame(columns=[
+                "validation_quarter", "regularisation", "train_facilities", "validation_n",
+                "expected_mae", "selected",
+            ]), {}
         raise ValueError(f"{target}: no eligible rolling validation quarters")
     validation = pd.DataFrame(rows)
     selected = validation.groupby("regularisation")["expected_mae"].mean().idxmin()
@@ -105,7 +112,7 @@ def _evaluate(model, imputer, test, target, names, k):
     return metrics, forecast
 
 
-def run(data_path, output, k=10):
+def run(data_path, output, k=10, *, features="F0"):
     monthly = load_monthly_data(data_path)
     monthly = monthly.loc[monthly[DATE_COL] <= HOLDOUT.to_period("M")]
     quarterly = build_quarterly_dataset(monthly, FEATURE_CONFIGS["F1"])
@@ -128,10 +135,12 @@ def run(data_path, output, k=10):
     splits[WEIGHT_LOSS_SPLIT] = (weight_loss_train, april)
     metrics, validation, forecasts, weights, fold_weights = [], [], [], [], []
     bundles = {}
-    variants = _variants()
+    variants = _variants(features)
+    primary = f"C1 {features}"
+    equal = f"Equal {features}"
     comparisons = {
-        "April temporal": (EQUAL, "C0 F0", PRIMARY, "C1 F0 without Clinical"),
-        "April unseen facilities": (EQUAL, PRIMARY),
+        "April temporal": (equal, f"C0 {features}", primary, f"{primary} without Clinical"),
+        "April unseen facilities": (equal, primary),
         WEIGHT_LOSS_SPLIT: (PRIMARY, "C1 F1"),
     }
     for split, (train, holdout) in splits.items():
@@ -147,17 +156,19 @@ def run(data_path, output, k=10):
                 if split == WEIGHT_LOSS_SPLIT:
                     strength = bundles[target]["model"].regularisation
                 else:
-                    strength, selection, rolling_models = _select(train, target, names, options)
+                    fallback = F1_FALLBACK_REGULARISATION if features == "F1" else None
+                    strength, selection, rolling_models = _select(train, target, names, options, fallback=fallback)
                     validation.append(selection.assign(**keys))
                 model, imputer = _fit(train, target, names, options, strength)
                 scores, predictions = _evaluate(model, imputer, test, target, names, k)
                 metrics.append({
                     **keys, "regularisation": strength, "scale": model.scale_,
+                    "rolling_folds": len(rolling_models),
                     "train_n": int(train[target].notna().sum()), **scores,
                 })
                 forecasts.append(predictions.assign(**keys))
                 weights.append(_weight_rows(model).assign(**keys))
-                if variant == PRIMARY:
+                if variant == primary:
                     fold_weights.extend(
                         _weight_rows(fit).assign(**keys, validation_quarter=quarter, scale=fit.scale_)
                         for quarter, fit in rolling_models.items()
@@ -175,8 +186,8 @@ def run(data_path, output, k=10):
     overall = forecast_table.loc[
         forecast_table["split"].eq("April temporal") & forecast_table["target"].eq("Overall_Rating"),
     ]
-    equal_scores = overall.loc[overall["variant"].eq(EQUAL)].set_index(FACILITY_COL)["risk_score"]
-    score_table = overall.loc[overall["variant"].eq(PRIMARY), [
+    equal_scores = overall.loc[overall["variant"].eq(equal)].set_index(FACILITY_COL)["risk_score"]
+    score_table = overall.loc[overall["variant"].eq(primary), [
         FACILITY_COL, QUARTER_COL, "risk_score", "expected_stars", "predicted_stars", "actual_stars",
         "imputed_indicators", "observed_weight_pct",
     ]].rename(columns={"risk_score": "weighted_risk_score"})
@@ -186,9 +197,12 @@ def run(data_path, output, k=10):
     )
     weight_table = pd.concat(weights, ignore_index=True)
     weight_table.to_csv(output / "all_weights.csv", index=False)
-    pd.concat(fold_weights, ignore_index=True).to_csv(output / "rolling_weights.csv", index=False)
+    rolling_weights = pd.concat(fold_weights, ignore_index=True) if fold_weights else pd.DataFrame(
+        columns=[*weight_table.columns, "validation_quarter", "scale"],
+    )
+    rolling_weights.to_csv(output / "rolling_weights.csv", index=False)
     submission_weights = weight_table.loc[
-        weight_table["split"].eq("April temporal") & weight_table["variant"].eq(PRIMARY),
+        weight_table["split"].eq("April temporal") & weight_table["variant"].eq(primary),
     ].pivot(index=["domain", "indicator"], columns="target", values="weight_pct")
     submission_weights[TARGETS].to_csv(output / "fixed_weights_pct.csv")
     joblib.dump(bundles, output / "fixed_ordinal_models.joblib")
@@ -198,9 +212,14 @@ def run(data_path, output, k=10):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=DATA_PATH)
-    parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR / "competition_weights")
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--features", choices=FEATURE_CONFIGS, default="F0")
     parser.add_argument("--recall-k", type=int, default=10)
     args = parser.parse_args()
     if args.recall_k < 1:
         parser.error("--recall-k must be positive")
-    print(f"Results written to {run(args.data, args.output_dir, args.recall_k)}")
+    output = args.output_dir or (
+        RESULTS_DIR / "f1" / "competition_weights" if args.features == "F1"
+        else RESULTS_DIR / "competition_weights"
+    )
+    print(f"Results written to {run(args.data, output, args.recall_k, features=args.features)}")

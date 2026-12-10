@@ -1,5 +1,14 @@
 # Datathon model experiments
 
+The [20-indicator rerun](MODEL_RESULTS.md#20-indicator-rerun) repeats these
+experiments on the April holdout. January 2026 was the only earlier snapshot
+with usable weight-loss inputs. For fits that could not use an earlier
+20-indicator validation fold, the rerun fixed L2 at 0.01. Overall Rating
+expected-star MAE was 0.209 for equal indicator weights, 0.202 for C0 and
+0.204 for C1. The three oldest E3 windows and the month −3-only R1 comparison
+lacked weight-loss observations in training, so their 20-indicator estimates
+are unavailable. [April F1 metrics](results/f1/model_experiments/metrics.csv)
+
 The experiments support keeping **the 18 indicator means and the
 indicator-only C0 ordinal model as the reference Overall Rating score**.
 C0 reduced April expected-star MAE from 0.209 to 0.196 versus equal

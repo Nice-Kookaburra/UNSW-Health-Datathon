@@ -70,13 +70,15 @@ def _scores(predictions, k):
     }
 
 
-def _select_c(development, features, k):
+def _select_c(development, features, k, *, require_observed=False):
     # Keep the first two available transition quarters for the initial fit.
     quarters = sorted(development[QUARTER_COL].unique())
     folds = []
     for quarter in quarters[2:]:
         train = development.loc[development[QUARTER_COL] < quarter]
         validation = development.loc[development[QUARTER_COL] == quarter]
+        if require_observed and train[features].isna().all().any():
+            continue
         if train[OUTCOME].nunique() == 2:
             folds.append((quarter, train, validation))
 
@@ -99,8 +101,8 @@ def _select_c(development, features, k):
     return selected, [{**row, "selected_c": row["c"] == selected} for row in results]
 
 
-def run(data_path, output, k=10):
-    names = list(FEATURE_CONFIGS["F0"])
+def run(data_path, output, k=10, *, feature_config="F0"):
+    names = list(FEATURE_CONFIGS[feature_config])
     monthly = load_monthly_data(data_path)
     monthly = monthly.loc[monthly[DATE_COL] <= HOLDOUT.to_period("M")]
     quarterly = build_quarterly_dataset(monthly, names)
@@ -140,12 +142,19 @@ def run(data_path, output, k=10):
                     "downgrades": int(test[OUTCOME].sum()), "prevalence": test[OUTCOME].mean(),
                 })
                 continue
-            c, rows = _select_c(development, features, k)
+            if feature_config == "F1" and development[features].isna().all().any():
+                metrics.append({
+                    **keys, "status": "no_training_observations_for_indicators", "n": len(test),
+                    "downgrades": int(test[OUTCOME].sum()), "prevalence": test[OUTCOME].mean(),
+                })
+                continue
+            c, rows = _select_c(development, features, k, require_observed=feature_config == "F1")
             validation_rows.extend({**keys, **row} for row in rows)
             forecast = actual.assign(downgrade_probability=_fit_predict(development, test, features, c))
             predictions.append(forecast.assign(**keys))
             metrics.append({
                 **keys, "status": "fitted", "c": c, "train_n": len(development),
+                "rolling_folds": sum(row["selected_c"] for row in rows),
                 "train_downgrades": int(development[OUTCOME].sum()), **_scores(forecast, k),
             })
 
@@ -160,9 +169,12 @@ def run(data_path, output, k=10):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=DATA_PATH)
-    parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR / "april_2026_downgrades")
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--features", choices=FEATURE_CONFIGS, default="F0")
     parser.add_argument("--recall-k", type=int, default=10)
     args = parser.parse_args()
     if args.recall_k < 1:
         parser.error("--recall-k must be positive")
-    print(f"Results written to {run(args.data, args.output_dir, args.recall_k)}")
+    output_root = RESULTS_DIR / "f1" if args.features == "F1" else RESULTS_DIR
+    output = args.output_dir or output_root / "april_2026_downgrades"
+    print(f"Results written to {run(args.data, output, args.recall_k, feature_config=args.features)}")
